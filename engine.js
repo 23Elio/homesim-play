@@ -5,7 +5,7 @@ const say = (m, t) => postMessage(m, t ?? [])
 const step = (text, part) => say({ type: 'load', text, part })
 const next = w => { if (w > .003) timer = setTimeout(go, w * 1000); else chan.port2.postMessage(0) }
 let on = false
-function send(L) { for (const x of L) { if (typeof x === 'string') say({ type: 'text', data: x }); else { const a = x.slice().buffer; say({ type: 'bytes', data: a }, [a]) } } }
+function send(L, to = '') { for (const x of L) { if (typeof x === 'string') say({ type: 'text' + to, data: x }); else { const a = x.slice().buffer; say({ type: 'bytes' + to, data: a }, [a]) } } }
 function js(p) { const r = p.toJs({ create_proxies: false }); p.destroy(); return r }
 function go() { if (!on) return; const [w, L] = js(web.turn()); send(L); if (w === null || w === undefined) { on = false; return } next(w) }
 async function bytes(url, seen) {
@@ -26,8 +26,13 @@ async function open(conf) {
   step('Starting the physics', 1)
 }
 async function need(conf, name) { if (have.has(name)) return; const z = await bytes(conf.base + 'py/' + name + '.zip' + conf.v[name + '.zip'], () => { }); py.unpackArchive(z, 'zip', { extractDir: '/app/homesim' }); have.add(name) }
+let testing = 0
+function test() { if (!testing) return; const [more, L] = js(web.batch_turn()); send(L, 'test'); if (more) setTimeout(test); else testing = 0 }
 const DO = {
-  async start(b, conf) { on = false; clearTimeout(timer); await need(conf, 'home-' + b.home); await need(conf, 'robot-' + b.robot); const p = py.toPy(b), L = js(web.start(p)); p.destroy(); send(L); on = true; next(0) },
+  async batch(b, conf) { on = false; clearTimeout(timer); testing = 0; const s = JSON.parse(b.spec); await need(conf, 'home-' + s.home); for (const r of s.robots) await need(conf, 'robot-' + r); web.batch(b.id, b.spec); testing = 1; setTimeout(test); return true },
+  halt() { testing = 0; web.batch_stop(); return true },
+  async replay(b, conf) { const r = JSON.parse(b.run); await need(conf, 'home-' + r.home); await need(conf, 'robot-' + r.robot); return js(web.replay_glb(b.run)).slice().buffer },
+  async start(b, conf) { on = false; testing = 0; web.batch_stop(); clearTimeout(timer); await need(conf, 'home-' + b.home); await need(conf, 'robot-' + b.robot); const p = py.toPy(b), L = js(web.start(p)); p.destroy(); send(L); on = true; next(0) },
   async fit(b, conf) { await need(conf, 'home-' + b.home); await need(conf, 'robot-' + b.robot); return JSON.parse(web.fit(b.home, b.robot, b.clutter, b.seed)) },
   can(b) { return JSON.parse(web.can(b.item)) },
   glb() { return js(web.scene_glb()).slice().buffer },

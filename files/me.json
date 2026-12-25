@@ -1,1 +1,1 @@
-{"browser": true, "shared": true, "public": true, "ok": true, "name": "guest", "language": "rules", "model": null, "limits": {}, "spent": 0, "keep_hours": 0}
+{"browser": true, "shared": true, "public": true, "ok": true, "name": "guest", "language": "rules", "model": null, "limits": {"runs_each": 100}, "spent": 0, "keep_hours": 0}
