@@ -18,13 +18,14 @@ async function open(conf) {
   const base = conf.base, size = conf.size, total = size.runtime + size.engine; let got = 0; const seen = n => { got += n; step(`Downloading the simulator: ${Math.round(got / 1e6)} of ${Math.round(total / 1e6)} MB`, Math.min(.8, .8 * got / total)) }
   step('Downloading the simulator', 0)
   const { loadPyodide } = await import(base + 'py/pyodide.mjs')
-  const L = Promise.all(conf.packs.map(p => bytes(base + 'py/' + p, seen))); L.catch(() => { })
+  const L = Promise.all(conf.packs.map(p => bytes(base + 'py/' + p + conf.v[p], seen))); L.catch(() => { })
   py = await loadPyodide({ indexURL: base + 'py/', env: { HOMESIM_DATA: '/data', HOME: '/home/pyodide', PYTHONDONTWRITEBYTECODE: '1' }, stdout: s => console.log(s), stderr: s => console.log(s) }); seen(size.core)
   const packs = await L; step('Unpacking', .84); const site = py.runPython('import site; site.getsitepackages()[0]')
-  for (let i = 0; i < packs.length; i++) py.unpackArchive(packs[i], 'zip', { extractDir: conf.packs[i].startsWith('app') ? '/app' : site })
-  step('Starting the physics', .9); py.runPython("import sys, warnings; sys.path.insert(0, '/app'); warnings.simplefilter('ignore')"); web = py.pyimport('homesim.web'); step('Starting the physics', 1)
+  for (let i = 0; i < packs.length; i++) { py.unpackArchive(packs[i], 'zip', { extractDir: conf.packs[i].startsWith('app') ? '/app' : site }); packs[i] = null }  // free each download at once: phones close pages that take too much memory
+  step('Starting the physics', .9); py.runPython("import sys, warnings; sys.path.insert(0, '/app'); warnings.simplefilter('ignore')"); web = py.pyimport('homesim.web'); py.runPython("import os\nfor m in list(sys.modules.values()):\n    f = getattr(m, '__file__', None) or ''\n    if f.endswith('.so') and os.path.exists(f): os.unlink(f)")  // loaded already: the files would only take memory
+  step('Starting the physics', 1)
 }
-async function need(conf, name) { if (have.has(name)) return; const z = await bytes(conf.base + 'py/' + name + '.zip', () => { }); py.unpackArchive(z, 'zip', { extractDir: '/app/homesim' }); have.add(name) }
+async function need(conf, name) { if (have.has(name)) return; const z = await bytes(conf.base + 'py/' + name + '.zip' + conf.v[name + '.zip'], () => { }); py.unpackArchive(z, 'zip', { extractDir: '/app/homesim' }); have.add(name) }
 const DO = {
   async start(b, conf) { on = false; clearTimeout(timer); await need(conf, 'home-' + b.home); await need(conf, 'robot-' + b.robot); const p = py.toPy(b), L = js(web.start(p)); p.destroy(); send(L); on = true; next(0) },
   async fit(b, conf) { await need(conf, 'home-' + b.home); await need(conf, 'robot-' + b.robot); return JSON.parse(web.fit(b.home, b.robot, b.clutter, b.seed)) },
