@@ -1,0 +1,1 @@
+{"packs": ["libopenblas.zip", "numpy.zip", "scipy.zip", "opencv.zip", "engine.zip", "app.zip"], "size": {"runtime": 12285652, "core": 12285652, "engine": 24395415}}

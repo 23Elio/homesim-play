@@ -1,0 +1,43 @@
+/* Runs HomeSim's own Python inside the page (Pyodide), in a worker so that the picture stays smooth. See homesim/web.py. */
+let py, web, busy = Promise.resolve(), have = new Set(), timer = 0
+const chan = new MessageChannel(); chan.port1.onmessage = () => go()
+const say = (m, t) => postMessage(m, t ?? [])
+const step = (text, part) => say({ type: 'load', text, part })
+const next = w => { if (w > .003) timer = setTimeout(go, w * 1000); else chan.port2.postMessage(0) }
+let on = false
+function send(L) { for (const x of L) { if (typeof x === 'string') say({ type: 'text', data: x }); else { const a = x.slice().buffer; say({ type: 'bytes', data: a }, [a]) } } }
+function js(p) { const r = p.toJs({ create_proxies: false }); p.destroy(); return r }
+function go() { if (!on) return; const [w, L] = js(web.turn()); send(L); if (w === null || w === undefined) { on = false; return } next(w) }
+async function bytes(url, seen) {
+  const r = await fetch(url); if (!r.ok) throw new Error(`${url.split('/').pop()}: ${r.status}`)
+  const rd = r.body.getReader(), out = []; let n = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; out.push(value); n += value.length; seen(value.length) }
+  const a = new Uint8Array(n); let i = 0; for (const c of out) { a.set(c, i); i += c.length } return a
+}
+let boot
+async function open(conf) {
+  const base = conf.base, size = conf.size, total = size.runtime + size.engine; let got = 0; const seen = n => { got += n; step(`Downloading the simulator: ${Math.round(got / 1e6)} of ${Math.round(total / 1e6)} MB`, Math.min(.8, .8 * got / total)) }
+  step('Downloading the simulator', 0)
+  const { loadPyodide } = await import(base + 'py/pyodide.mjs')
+  const L = Promise.all(conf.packs.map(p => bytes(base + 'py/' + p, seen))); L.catch(() => { })
+  py = await loadPyodide({ indexURL: base + 'py/', env: { HOMESIM_DATA: '/data', HOME: '/home/pyodide', PYTHONDONTWRITEBYTECODE: '1' }, stdout: s => console.log(s), stderr: s => console.log(s) }); seen(size.core)
+  const packs = await L; step('Unpacking', .84); const site = py.runPython('import site; site.getsitepackages()[0]')
+  for (let i = 0; i < packs.length; i++) py.unpackArchive(packs[i], 'zip', { extractDir: conf.packs[i].startsWith('app') ? '/app' : site })
+  step('Starting the physics', .9); py.runPython("import sys, warnings; sys.path.insert(0, '/app'); warnings.simplefilter('ignore')"); web = py.pyimport('homesim.web'); step('Starting the physics', 1)
+}
+async function need(conf, name) { if (have.has(name)) return; const z = await bytes(conf.base + 'py/' + name + '.zip', () => { }); py.unpackArchive(z, 'zip', { extractDir: '/app/homesim' }); have.add(name) }
+const DO = {
+  async start(b, conf) { on = false; clearTimeout(timer); await need(conf, 'home-' + b.home); await need(conf, 'robot-' + b.robot); const p = py.toPy(b), L = js(web.start(p)); p.destroy(); send(L); on = true; next(0) },
+  async fit(b, conf) { await need(conf, 'home-' + b.home); await need(conf, 'robot-' + b.robot); return JSON.parse(web.fit(b.home, b.robot, b.clutter, b.seed)) },
+  can(b) { return JSON.parse(web.can(b.item)) },
+  glb() { return js(web.scene_glb()).slice().buffer },
+  past(b) { return js(web.past(b.t0, b.t1, b.n)).slice().buffer },
+}
+onmessage = e => {
+  const m = e.data
+  if (m.type === 'tell') { web?.tell(m.text); return }
+  if (m.type === 'quit') { on = false; return }
+  busy = busy.then(async () => {
+    try { boot ??= open(m.conf); await boot; const r = await DO[m.type](m.body, m.conf); say({ type: 'reply', id: m.id, data: r }) }
+    catch (x) { if (!web) boot = undefined; console.error(x); say({ type: 'reply', id: m.id, error: String(x.message ?? x).trim().split('\n').pop().replace(/^\w*Error: /, '') }) }
+  })
+}
