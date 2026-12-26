@@ -37,6 +37,8 @@ const DO = {
   async replay(b, conf) { const r = JSON.parse(b.run); await need(conf, 'home-' + r.home); await need(conf, 'robot-' + r.robot); return js(web.replay_glb(b.run)).slice().buffer },
   async start(b, conf) { on = false; testing = 0; web.batch_stop(); clearTimeout(timer); await need(conf, 'home-' + b.home); await need(conf, 'robot-' + b.robot); const p = py.toPy(b), L = js(web.start(p)); p.destroy(); sim = b.id; send(L); on = live === sim; if (on) next(0) },
   async fit(b, conf) { await need(conf, 'home-' + b.home); await need(conf, 'robot-' + b.robot); return JSON.parse(web.fit(b.home, b.robot, b.clutter, b.seed)) },
+  brief(b) { mineOnly(b); return JSON.parse(web.brief(b.text, JSON.stringify(b.history ?? []))) },
+  heard(b) { mineOnly(b); return JSON.parse(web.heard(b.answer)) },
   can(b) { mineOnly(b); return JSON.parse(web.can(b.item)) },
   glb(b) { mineOnly(b); return js(web.scene_glb()).slice().buffer },
   past(b) { mineOnly(b); return js(web.past(b.t0, b.t1, b.n)).slice().buffer },
