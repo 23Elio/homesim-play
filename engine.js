@@ -59,7 +59,7 @@ function test() { if (!testing) return; const [more, L] = js(web.batch_turn()); 
 const DO = {
   async batch(b, conf) { on = false; clearTimeout(timer); testing = 0; const s = JSON.parse(b.spec); await need(conf, 'home-' + s.home); for (const r of s.robots) await need(conf, 'robot-' + r); web.batch(b.id, b.spec); testing = 1; setTimeout(test); return true },
   mine(b) { mine = b },
-  async robot(b, conf) { on = false; testing = 0; web.batch_stop(); clearTimeout(timer); await need(conf, 'home-living_room'); const p = py.toPy(b.files), k = py.toPy(b.wheels ?? null), r = js(web.robot(b.name, b.title, b.wheels ? k : undefined, p)); p.destroy(); k?.destroy?.(); if (b.wheels) have.add('robot-' + b.name); return [JSON.parse(r[0]), r[1].map(([n, d]) => [n, d.slice()])] },
+  async robot(b, conf) { on = false; testing = 0; web.batch_stop(); clearTimeout(timer); await need(conf, 'home-living_room'); const p = py.toPy(b.files), k = py.toPy(b.wheels ?? null), r = js(web.robot(b.name, b.title, b.wheels ? k : undefined, p, b.model)); p.destroy(); k?.destroy?.(); if (b.wheels) have.add('robot-' + b.name); return [JSON.parse(r[0]), r[1].map(([n, d]) => [n, d.slice()])] },
   halt() { testing = 0; web.batch_stop(); return true },
   async replay(b, conf) { const r = JSON.parse(b.run); await need(conf, 'home-' + r.home); await need(conf, 'robot-' + r.robot); return js(web.replay_glb(b.run)).slice().buffer },
   async start(b, conf) { on = false; testing = 0; web.batch_stop(); clearTimeout(timer); await need(conf, 'home-' + b.home); await need(conf, 'robot-' + b.robot); const p = py.toPy(b), L = js(web.start(p)); p.destroy(); sim = b.id; send(L); on = live === sim; if (on) next(0) },
